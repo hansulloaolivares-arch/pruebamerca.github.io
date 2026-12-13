@@ -1,0 +1,326 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Dashboard Gerencial - Prueba 1</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;700&display=swap" rel="stylesheet">
+    <style>
+        body { font-family: 'Inter', sans-serif; background-color: #f8fafc; }
+    </style>
+</head>
+<body class="text-slate-800">
+
+    <!-- Barra Superior -->
+    <nav class="bg-slate-900 text-white px-6 py-4 shadow-md">
+        <div class="max-w-7xl mx-auto flex flex-col md:flex-row justify-between items-center gap-4">
+            <div>
+                <h1 class="text-xl font-bold tracking-tight">Dashboard Gerencial de Productos</h1>
+                <p class="text-xs text-slate-400">Sincronizado en vivo con Google Sheets (Apps Script)</p>
+            </div>
+            <!-- Filtros Ejecutivos -->
+            <div class="flex flex-wrap items-center gap-3 text-sm">
+                <div>
+                    <label class="text-slate-400 text-xs block">Desde</label>
+                    <input type="date" id="fechaInicio" class="bg-slate-800 border border-slate-700 rounded px-2 py-1 text-white focus:outline-none focus:border-blue-500">
+                </div>
+                <div>
+                    <label class="text-slate-400 text-xs block">Hasta</label>
+                    <input type="date" id="fechaFin" class="bg-slate-800 border border-slate-700 rounded px-2 py-1 text-white focus:outline-none focus:border-blue-500">
+                </div>
+                <button onclick="aplicarFiltros()" class="mt-4 bg-blue-600 hover:bg-blue-500 text-white font-semibold px-4 py-1.5 rounded transition">
+                    Filtrar
+                </button>
+                <button onclick="resetearFiltros()" class="mt-4 bg-slate-700 hover:bg-slate-600 text-slate-200 px-3 py-1.5 rounded transition">
+                    Limpiar
+                </button>
+            </div>
+        </div>
+    </nav>
+
+    <!-- Contenedor Principal -->
+    <main class="max-w-7xl mx-auto px-6 py-8">
+        
+        <!-- Indicador de Carga -->
+        <div id="loader" class="text-center py-12">
+            <div class="inline-block animate-spin rounded-full h-8 w-8 border-4 border-blue-600 border-t-transparent"></div>
+            <p class="mt-2 text-slate-500 font-medium">Cargando datos desde Google Sheets...</p>
+        </div>
+
+        <!-- Contenido del Dashboard -->
+        <div id="dashboardContent" class="hidden space-y-6">
+            
+            <!-- Tarjetas KPI -->
+            <div class="grid grid-cols-1 md:grid-cols-4 gap-6">
+                <div class="bg-white p-6 rounded-xl shadow-sm border border-slate-200">
+                    <p class="text-sm font-medium text-slate-500">Valor Monetario Total</p>
+                    <p id="kpiTotal" class="text-2xl font-bold text-slate-900 mt-1">$0</p>
+                </div>
+                <div class="bg-white p-6 rounded-xl shadow-sm border border-slate-200">
+                    <p class="text-sm font-medium text-slate-500">Total Productos (N°)</p>
+                    <p id="kpiRegistros" class="text-2xl font-bold text-blue-600 mt-1">0</p>
+                </div>
+                <div class="bg-white p-6 rounded-xl shadow-sm border border-slate-200">
+                    <p class="text-sm font-medium text-slate-500">Valor Promedio</p>
+                    <p id="kpiPromedio" class="text-2xl font-bold text-emerald-600 mt-1">$0</p>
+                </div>
+                <div class="bg-white p-6 rounded-xl shadow-sm border border-slate-200">
+                    <p class="text-sm font-medium text-slate-500">Producto Mayor Valor</p>
+                    <p id="kpiTopProducto" class="text-lg font-bold text-indigo-600 mt-1 truncate">-</p>
+                </div>
+            </div>
+
+            <!-- Sección de Gráficos -->
+            <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                <!-- Gráfico de Barras -->
+                <div class="bg-white p-6 rounded-xl shadow-sm border border-slate-200 lg:col-span-2">
+                    <h2 class="text-base font-semibold text-slate-800 mb-4">Valor Monetario por Producto</h2>
+                    <div class="relative h-80">
+                        <canvas id="barChart"></canvas>
+                    </div>
+                </div>
+
+                <!-- Gráfico de Torta / Dona -->
+                <div class="bg-white p-6 rounded-xl shadow-sm border border-slate-200">
+                    <h2 class="text-base font-semibold text-slate-800 mb-4">Participación (%) por Producto</h2>
+                    <div class="relative h-80 flex items-center justify-center">
+                        <canvas id="pieChart"></canvas>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Tabla de Detalle -->
+            <div class="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
+                <div class="px-6 py-4 border-b border-slate-200 flex justify-between items-center">
+                    <h2 class="text-base font-semibold text-slate-800">Detalle de Productos</h2>
+                    <span id="tablaContador" class="text-xs font-medium bg-slate-100 text-slate-600 px-2.5 py-1 rounded-full">0 registros</span>
+                </div>
+                <div class="overflow-x-auto max-h-96">
+                    <table class="w-full text-left border-collapse">
+                        <thead class="bg-slate-50 sticky top-0 text-xs uppercase text-slate-500 border-b border-slate-200">
+                            <tr>
+                                <th class="py-3 px-6">N°</th>
+                                <th class="py-3 px-6">Nombre del Producto</th>
+                                <th class="py-3 px-6">Fecha</th>
+                                <th class="py-3 px-6 text-right">Valor Monetario</th>
+                            </tr>
+                        </thead>
+                        <tbody id="tablaBody" class="divide-y divide-slate-100 text-sm"></tbody>
+                    </table>
+                </div>
+            </div>
+
+        </div>
+    </main>
+
+    <script>
+        // =========================================================================
+        // CONEXIÓN DIRECTA A TU API DE APPS SCRIPT
+        // =========================================================================
+        const API_URL = "https://script.google.com/macros/s/AKfycbyZDNg2eV1_FNctsiOzB5gQBgU5ZYj5sqleZagQqyZrZ19zoDwjgqDyi1lt8uMJMbAWiw/exec";
+
+        let rawData = [];
+        let barChartInstance = null;
+        let pieChartInstance = null;
+
+        const formatCurrency = (value) => {
+            return new Intl.NumberFormat('es-CL', {
+                style: 'currency',
+                currency: 'CLP',
+                maximumFractionDigits: 0
+            }).format(value);
+        };
+
+        const chartColors = [
+            '#2563eb', '#10b981', '#f59e0b', '#6366f1', '#ec4899', 
+            '#14b8a6', '#8b5cf6', '#f43f5e', '#0ea5e9', '#84cc16',
+            '#d97706', '#4f46e5'
+        ];
+
+        // Formatea YYYY-MM-DD a DD/MM/YYYY para mostrar en la tabla
+        function formatearFechaVisual(fechaIso) {
+            if (!fechaIso) return '';
+            const partes = String(fechaIso).split('-');
+            if (partes.length === 3) {
+                return `${partes[2]}/${partes[1]}/${partes[0]}`;
+            }
+            return fechaIso;
+        }
+
+        document.addEventListener('DOMContentLoaded', async () => {
+            try {
+                const response = await fetch(API_URL);
+                if (!response.ok) throw new Error(`HTTP error: ${response.status}`);
+                
+                const data = await response.json();
+
+                rawData = data
+                    .filter(item => item && item.nombre)
+                    .map((item, index) => ({
+                        id: item.id ?? (index + 1),
+                        nombre: String(item.nombre).trim(),
+                        valor: Number(item.valor) || 0,
+                        fecha: String(item.fecha || '').trim(),
+                        fechaVisual: formatearFechaVisual(item.fecha)
+                    }));
+
+                document.getElementById('loader').classList.add('hidden');
+                document.getElementById('dashboardContent').classList.remove('hidden');
+                
+                actualizarDashboard(rawData);
+            } catch (error) {
+                console.error("Error leyendo Apps Script:", error);
+                document.getElementById('loader').innerHTML = `
+                    <p class="text-red-600 font-semibold">No se pudieron cargar los datos desde Apps Script.</p>
+                    <p class="text-sm text-slate-500 mt-1">Verifica que la implementación esté configurada con acceso para <strong>"Cualquier persona"</strong>.</p>
+                `;
+            }
+        });
+
+        function aplicarFiltros() {
+            const inicio = document.getElementById('fechaInicio').value;
+            const fin = document.getElementById('fechaFin').value;
+
+            const filtrados = rawData.filter(item => {
+                if (inicio && item.fecha < inicio) return false;
+                if (fin && item.fecha > fin) return false;
+                return true;
+            });
+
+            actualizarDashboard(filtrados);
+        }
+
+        function resetearFiltros() {
+            document.getElementById('fechaInicio').value = '';
+            document.getElementById('fechaFin').value = '';
+            actualizarDashboard(rawData);
+        }
+
+        function actualizarDashboard(data) {
+            const totalMonetario = data.reduce((sum, item) => sum + item.valor, 0);
+            const totalRegistros = data.length;
+            const promedio = totalRegistros > 0 ? totalMonetario / totalRegistros : 0;
+
+            const agrupadoPorProducto = {};
+            data.forEach(item => {
+                if (!agrupadoPorProducto[item.nombre]) {
+                    agrupadoPorProducto[item.nombre] = 0;
+                }
+                agrupadoPorProducto[item.nombre] += item.valor;
+            });
+
+            const productosOrdenados = Object.entries(agrupadoPorProducto)
+                .sort((a, b) => b[1] - a[1]);
+
+            const productoLider = productosOrdenados.length > 0 ? productosOrdenados[0][0] : "Sin datos";
+
+            document.getElementById('kpiTotal').textContent = formatCurrency(totalMonetario);
+            document.getElementById('kpiRegistros').textContent = totalRegistros.toLocaleString('es-CL');
+            document.getElementById('kpiPromedio').textContent = formatCurrency(promedio);
+            document.getElementById('kpiTopProducto').textContent = productoLider;
+
+            const labels = productosOrdenados.map(p => p[0]);
+            const valores = productosOrdenados.map(p => p[1]);
+
+            renderBarChart(labels, valores);
+            renderPieChart(labels, valores);
+            renderTabla(data);
+        }
+
+        function renderBarChart(labels, data) {
+            const ctx = document.getElementById('barChart').getContext('2d');
+            if (barChartInstance) barChartInstance.destroy();
+
+            barChartInstance = new Chart(ctx, {
+                type: 'bar',
+                data: {
+                    labels: labels,
+                    datasets: [{
+                        label: 'Valor Monetario',
+                        data: data,
+                        backgroundColor: '#2563eb',
+                        borderRadius: 6
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: { display: false },
+                        tooltip: {
+                            callbacks: {
+                                label: (context) => formatCurrency(context.raw)
+                            }
+                        }
+                    },
+                    scales: {
+                        y: {
+                            beginAtZero: true,
+                            ticks: {
+                                callback: (value) => formatCurrency(value)
+                            }
+                        }
+                    }
+                }
+            });
+        }
+
+        function renderPieChart(labels, data) {
+            const ctx = document.getElementById('pieChart').getContext('2d');
+            if (pieChartInstance) pieChartInstance.destroy();
+
+            pieChartInstance = new Chart(ctx, {
+                type: 'doughnut',
+                data: {
+                    labels: labels,
+                    datasets: [{
+                        data: data,
+                        backgroundColor: chartColors,
+                        borderWidth: 2,
+                        borderColor: '#ffffff'
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: {
+                            position: 'bottom',
+                            labels: { boxWidth: 12, font: { size: 11 } }
+                        },
+                        tooltip: {
+                            callbacks: {
+                                label: (context) => {
+                                    const total = context.dataset.data.reduce((a, b) => a + b, 0);
+                                    const porcentaje = ((context.raw / total) * 100).toFixed(1);
+                                    return `${context.label}: ${formatCurrency(context.raw)} (${porcentaje}%)`;
+                                }
+                            }
+                        }
+                    }
+                }
+            });
+        }
+
+        function renderTabla(data) {
+            const tbody = document.getElementById('tablaBody');
+            document.getElementById('tablaContador').textContent = `${data.length} registros`;
+            tbody.innerHTML = '';
+
+            data.forEach(row => {
+                const tr = document.createElement('tr');
+                tr.className = "hover:bg-slate-50 transition";
+                tr.innerHTML = `
+                    <td class="py-3 px-6 font-medium text-slate-600">${row.id}</td>
+                    <td class="py-3 px-6 font-semibold text-slate-800">${row.nombre}</td>
+                    <td class="py-3 px-6 text-slate-500">${row.fechaVisual}</td>
+                    <td class="py-3 px-6 text-right font-medium text-slate-900">${formatCurrency(row.valor)}</td>
+                `;
+                tbody.appendChild(tr);
+            });
+        }
+    </script>
+</body>
+</html>
